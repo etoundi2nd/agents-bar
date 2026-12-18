@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 
@@ -178,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var item: NSStatusItem!
     var panel: Panel!
     var monitor: Any?
+    var host: NSHostingController<PanelView>!
+    var resize: AnyCancellable?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         if !LoginItem.isOn && !UserDefaults.standard.bool(forKey: "loginAsked") {
@@ -195,9 +198,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hasShadow = true
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let host = NSHostingView(rootView: PanelView(store: store))
-        host.sizingOptions = [.preferredContentSize]
-        panel.contentView = host
+        host = NSHostingController(rootView: PanelView(store: store))
+        panel.contentViewController = host
+        resize = store.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { if self?.panel.isVisible == true { self?.place() } }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(close), name: NSWindow.didResignKeyNotification, object: panel)
     }
 
@@ -205,15 +210,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func open() {
         store.refresh(tokens: true)
+        place()
+        panel.makeKeyAndOrderFront(nil)
+        item.button?.highlight(true)
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.close() }
+    }
+
+    /// Size the panel to its content, under the menu bar icon. Again whenever the accounts change.
+    func place() {
         guard let button = item.button, let frame = button.window?.convertToScreen(button.frame) else { return }
-        let size = panel.contentView!.fittingSize
+        let size = host.sizeThatFits(in: NSSize(width: 10_000, height: 10_000))
         let screen = button.window?.screen?.visibleFrame ?? .zero
         var x = frame.midX - size.width / 2
         x = min(max(x, screen.minX + 6), screen.maxX - size.width - 6)
         panel.setFrame(NSRect(x: x, y: frame.minY - size.height - 6, width: size.width, height: size.height), display: true)
-        panel.makeKeyAndOrderFront(nil)
-        item.button?.highlight(true)
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.close() }
     }
 
     @objc func close() {
