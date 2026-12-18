@@ -46,8 +46,6 @@ struct PanelView: View {
                 Divider().overlay(Theme.divider)
                 AccountRow(account: account, store: store).padding(.vertical, 20)
             }
-            Divider().overlay(Theme.divider)
-            makeSomethingCool.padding(.top, 18)
         }
         .padding(22)
         .frame(width: 304)
@@ -72,22 +70,6 @@ struct PanelView: View {
                 .buttonStyle(.plain).help("Add a Claude account")
         }
     }
-
-    private var makeSomethingCool: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("MAKE SOMETHING COOL").font(Theme.mono(11, .semibold)).kerning(0.8).foregroundStyle(Theme.muted)
-            Grid(horizontalSpacing: 7, verticalSpacing: 7) {
-                GridRow {
-                    Tile(symbol: "paintpalette.fill", title: "Theme") { store.make(.theme) }
-                    Tile(symbol: "puzzlepiece.extension.fill", title: "Plugin") { store.make(.plugin) }
-                }
-                GridRow {
-                    Tile(symbol: "macwindow", title: "App") { store.make(.app) }
-                    Tile(symbol: "gamecontroller.fill", title: "Game") { store.make(.game) }
-                }
-            }
-        }
-    }
 }
 
 struct SquareButton: View {
@@ -100,26 +82,6 @@ struct SquareButton: View {
             .frame(width: 25, height: 25)
             .background(hover ? Theme.tileHover : Theme.tile)
             .onHover { hover = $0 }
-    }
-}
-
-struct Tile: View {
-    let symbol: String
-    let title: String
-    let action: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                Text(title).font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
-            }
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .background(hover ? Theme.tileHover : Theme.tile)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
     }
 }
 

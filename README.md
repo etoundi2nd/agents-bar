@@ -8,7 +8,6 @@ A macOS menu bar app that shows how much of your Claude Code and Codex plans you
 - **Tokens today** across all accounts, counted from the transcripts on disk (cached input included).
 - **ⓘ** when an account's numbers are old; hover it for the reason.
 - **`>_`** opens that account in Terminal. **★** marks your main account; hover another one to move it.
-- **Make something cool** starts Claude on the main account with a prompt for a theme, a plugin, an app or a game.
 - **+** adds a Claude account; the document button has refresh, open at login and quit.
 
 It starts at login (a LaunchAgent, `~/Library/LaunchAgents/dev.agents-bar.plist`), which you can switch off in its menu.

@@ -62,22 +62,6 @@ final class Store: ObservableObject {
         favorite = "work"
     }
 
-    var favoriteLaunch: String { accounts.first { $0.id == favorite }?.launch ?? "claude" }
-
-    enum Idea { case theme, plugin, app, game }
-
-    func make(_ idea: Idea) {
-        let prompt: String
-        switch idea {
-        case .theme: prompt = "Make me a new theme for Claude Code. Ask me two questions about the look I want, then build it."
-        case .plugin: prompt = "Make me a Claude Code plugin. Ask me what I want it to do, then build it."
-        case .app: prompt = "Make me a small app. Ask me what it should do, then build and run it."
-        case .game: prompt = "Make me a small original game I can play in the browser. Surprise me."
-        }
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("development/personal/playground").path
-        Terminal.run("mkdir -p \(Terminal.quote(dir)) && cd \(Terminal.quote(dir)) && \(favoriteLaunch) \(Terminal.quote(prompt))")
-    }
-
     func showMenu() {
         let menu = NSMenu()
         func add(_ title: String, _ on: Bool = false, _ action: @escaping () -> Void) {
