@@ -14,8 +14,9 @@ final class Store: ObservableObject {
     private let queue = DispatchQueue(label: "agents.refresh", qos: .utility)
     private var busy = false
 
-    init() {
+    init(demo: Bool = false) {
         favorite = UserDefaults.standard.string(forKey: "favorite") ?? ""
+        if demo { loadDemo(); return }
         refresh(tokens: true)
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refresh(tokens: false) }
         Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in self?.refresh(tokens: true) }
@@ -34,6 +35,31 @@ final class Store: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Made-up accounts for the README picture.
+    private func loadDemo() {
+        let now = Date(), h = 3600.0, d = 86400.0
+        func w(_ label: String, _ pct: Double, _ left: Double) -> Window {
+            Window(label: label, usedPercent: pct, resetsAt: now.addingTimeInterval(left + 30),
+                   length: label == "Weekly" ? 7 * d : 5 * h)
+        }
+        accounts = [
+            Account(id: "work", provider: .claude, label: "work", plan: "Max 20x",
+                    windows: [w("Session", 38, 2 * h + 15 * 60), w("Weekly", 52, 2 * d + 4 * h)],
+                    updatedAt: now, note: nil, staleReason: nil, launch: "claude-as work"),
+            Account(id: "personal", provider: .claude, label: "personal", plan: "Max 5x",
+                    windows: [w("Weekly", 93, 1 * d + 10 * h)],
+                    updatedAt: now, note: nil, staleReason: nil, launch: "claude-as personal"),
+            Account(id: "side", provider: .claude, label: "side", plan: "Pro",
+                    windows: [w("Weekly", 4, 6 * d + 8 * h)],
+                    updatedAt: now, note: nil, staleReason: "Last update 2d 3h ago", launch: "claude-as side"),
+            Account(id: "codex", provider: .codex, label: "", plan: "Pro",
+                    windows: [w("Weekly", 46, 3 * d + 21 * h)],
+                    updatedAt: now, note: nil, staleReason: nil, launch: "codex"),
+        ]
+        tokensToday = 28_200_000
+        favorite = "work"
     }
 
     var favoriteLaunch: String { accounts.first { $0.id == favorite }?.launch ?? "claude" }
@@ -239,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func main() {
         let app = NSApplication.shared
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
-            Snapshot.write(to: CommandLine.arguments[i + 1]); return
+            Snapshot.write(to: CommandLine.arguments[i + 1], demo: CommandLine.arguments.contains("--demo")); return
         }
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -248,10 +274,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// `Agents --snapshot out.png` renders the panel to a picture, to check the look without clicking.
+/// `Agents --snapshot out.png [--demo]` renders the panel to a picture, to check the look without clicking.
 @MainActor enum Snapshot {
-    static func write(to path: String) {
-        let store = Store()
+    static func write(to path: String, demo: Bool) {
+        let store = Store(demo: demo)
         let done = Date().addingTimeInterval(4)
         while Date() < done { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         let renderer = ImageRenderer(content: PanelView(store: store))
