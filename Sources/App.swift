@@ -8,19 +8,66 @@ final class Store: ObservableObject {
     @Published var accounts: [Account] = []
     @Published var tokensToday = 0
     @Published var favorite: String {
-        didSet { UserDefaults.standard.set(favorite, forKey: "favorite") }
+        didSet { if !isDemo { UserDefaults.standard.set(favorite, forKey: "favorite") } }
     }
+
+    @Published var showInactive: Bool {
+        didSet { if !isDemo { UserDefaults.standard.set(showInactive, forKey: "showInactive") } }
+    }
+    /// When an account was marked inactive or active by hand, by account id.
+    @Published private var markedInactive: [String: Date] = Store.loadMarks("markedInactive")
+    @Published private var markedActive: [String: Date] = Store.loadMarks("markedActive")
+
+    /// Unused this long, an account is inactive without being marked.
+    static let idleAfter: TimeInterval = 14 * 86400
 
     private let counter = TokenCounter()
     private let queue = DispatchQueue(label: "agents.refresh", qos: .utility)
     private var busy = false
 
+    /// The picture's made-up accounts must not change the saved choices.
+    private let isDemo: Bool
+
     init(demo: Bool = false) {
+        isDemo = demo
         favorite = UserDefaults.standard.string(forKey: "favorite") ?? ""
+        showInactive = UserDefaults.standard.bool(forKey: "showInactive")
         if demo { loadDemo(); return }
         refresh(tokens: true)
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refresh(tokens: false) }
         Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in self?.refresh(tokens: true) }
+    }
+
+    /// Inactive: marked so by hand and not used since, or not used (nor marked active) for two weeks.
+    /// Using an account again makes it active: its usage.json then is newer than the mark.
+    func isInactive(_ account: Account) -> Bool {
+        let used = account.updatedAt ?? .distantPast
+        if let marked = markedInactive[account.id], used <= marked { return true }
+        let lastSign = max(used, markedActive[account.id] ?? .distantPast)
+        return Date().timeIntervalSince(lastSign) > Store.idleAfter
+    }
+
+    var activeAccounts: [Account] { accounts.filter { !isInactive($0) } }
+    var inactiveAccounts: [Account] { accounts.filter { isInactive($0) } }
+
+    func setInactive(_ account: Account, _ inactive: Bool) {
+        if inactive {
+            markedInactive[account.id] = Date()
+            markedActive[account.id] = nil
+        } else {
+            markedActive[account.id] = Date()
+            markedInactive[account.id] = nil
+        }
+        Store.saveMarks(markedInactive, "markedInactive")
+        Store.saveMarks(markedActive, "markedActive")
+    }
+
+    private static func loadMarks(_ key: String) -> [String: Date] {
+        (UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) }
+    }
+
+    private static func saveMarks(_ marks: [String: Date], _ key: String) {
+        UserDefaults.standard.set(marks.mapValues(\.timeIntervalSince1970), forKey: key)
     }
 
     func refresh(tokens: Bool) {
@@ -55,11 +102,14 @@ final class Store: ObservableObject {
             Account(id: "side", provider: .claude, label: "side", plan: "Pro",
                     windows: [w("Weekly", 4, 6 * d + 8 * h)],
                     updatedAt: now, note: nil, staleReason: "Last update 2d 3h ago", launch: "claude-as side"),
+            Account(id: "old", provider: .claude, label: "old", plan: "Team",
+                    windows: [], updatedAt: now.addingTimeInterval(-20 * d), note: nil, staleReason: nil, launch: "claude-as old"),
             Account(id: "codex", provider: .codex, label: "", plan: "Pro",
                     windows: [w("Weekly", 46, 3 * d + 21 * h)],
                     updatedAt: now, note: nil, staleReason: nil, launch: "codex"),
         ]
         tokensToday = 28_200_000
+        showInactive = true
         favorite = "work"
     }
 
@@ -74,6 +124,17 @@ final class Store: ObservableObject {
         add("Open profiles file") { self.openProfiles() }
         add("Refresh now") { self.refresh(tokens: true) }
         menu.addItem(.separator())
+        let openIn = NSMenuItem(title: "Open sessions in", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for opener in Opener.installed {
+            let item = NSMenuItem(title: opener.title, action: #selector(MenuAction.run), keyEquivalent: "")
+            let target = MenuAction { Opener.current = opener }
+            item.target = target; item.representedObject = target
+            item.state = opener == Opener.current ? .on : .off
+            sub.addItem(item)
+        }
+        openIn.submenu = sub
+        menu.addItem(openIn)
         add("Open at login", LoginItem.isOn) { LoginItem.set(!LoginItem.isOn) }
         menu.addItem(.separator())
         add("Quit Agents") { NSApp.terminate(nil) }
@@ -112,9 +173,9 @@ final class Store: ObservableObject {
             if !text.hasSuffix("\n") { text += "\n" }
             text += "~/.claude-\(name)    \(group)    # claude-\(name), added by Agents\n"
             try? text.write(to: profiles, atomically: true, encoding: .utf8)
-            Terminal.run("claude-as \(name)")
+            Launcher.open("claude-as \(name)", title: "Claude Code · \(name)")
         } else {
-            Terminal.run("CLAUDE_CONFIG_DIR=\(Terminal.quote(home.appendingPathComponent(".claude-\(name)").path)) claude")
+            Launcher.open("CLAUDE_CONFIG_DIR=\(Launcher.quote(home.appendingPathComponent(".claude-\(name)").path)) claude", title: "Claude Code · \(name)")
         }
         refresh(tokens: false)
     }
@@ -124,23 +185,6 @@ final class MenuAction: NSObject {
     let action: () -> Void
     init(_ action: @escaping () -> Void) { self.action = action }
     @objc func run() { action() }
-}
-
-// MARK: - Terminal
-
-enum Terminal {
-    static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-
-    /// Runs the command in a new Terminal window through an interactive zsh, so ~/.zshrc functions (claude-as) exist.
-    static func run(_ command: String) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agents-bar", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let file = dir.appendingPathComponent("\(UUID().uuidString).command")
-        let script = "#!/bin/zsh -i\nrm -f \(quote(file.path))\nclear\n\(command)\n"
-        try? script.write(to: file, atomically: true, encoding: .utf8)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-        NSWorkspace.shared.open(file)
-    }
 }
 
 // MARK: - Open at login (a LaunchAgent, works without a signed build)
@@ -272,9 +316,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor enum Snapshot {
     static func write(to path: String, demo: Bool) {
         let store = Store(demo: demo)
-        let done = Date().addingTimeInterval(4)
+        let done = Date().addingTimeInterval(demo ? 1 : 20)
         while Date() < done { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
-        let renderer = ImageRenderer(content: PanelView(store: store))
+        let dark = CommandLine.arguments.contains("--dark")
+        let renderer = ImageRenderer(content: PanelView(store: store, solidBackground: true)
+            .environment(\.colorScheme, dark ? .dark : .light).padding(20))
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }

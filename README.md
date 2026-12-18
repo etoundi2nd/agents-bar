@@ -2,13 +2,20 @@
 
 A macOS menu bar app that shows how much of your Claude Code and Codex plans you have used, account by account.
 
-<img src="docs/screenshot.png" alt="The Agents panel: three Claude accounts and Codex with session and weekly usage bars" width="304">
+<p>
+  <img src="docs/screenshot-light.png" alt="The Agents panel in light mode: three Claude accounts and Codex with session and weekly usage bars, and an inactive account" width="340">
+  <img src="docs/screenshot.png" alt="The same panel in dark mode" width="340">
+</p>
 
-- **Session and weekly bars** per account, with the time left until each window resets. A bar turns red at 90 %. The thin mark on a weekly bar is where an even pace through the week would be.
+- **Session and weekly bars** per account, with the percentage used and the time left until each window resets. Bars turn orange at 75 % and red at 90 %. The thin mark on a weekly bar is where an even pace through the week would be.
 - **Tokens today** across all accounts, counted from the transcripts on disk (cached input included).
 - **ⓘ** when an account's numbers are old; hover it for the reason.
-- **`>_`** opens that account in Terminal. **★** marks your main account; hover another one to move it.
-- **+** adds a Claude account; the document button has refresh, open at login and quit.
+- **Terminal button** opens that account in the app you choose under ⚙ → Open sessions in: Herdr, Terminal, iTerm or Ghostty, whichever are installed (Herdr by default).
+- **★** marks your main account. Hover a card to make another one main, or to mark it inactive; right-click a card for the same.
+- **Inactive accounts** go into a section you can fold away: the ones you mark inactive, and any not used for two weeks. An account comes back by itself as soon as it is used again.
+- **+** adds a Claude account. **⚙** has the terminal choice, refresh, open at login and quit.
+
+The panel follows the system: light or dark mode, your accent colour, the translucent popover background.
 
 It starts at login (a LaunchAgent, `~/Library/LaunchAgents/dev.agents-bar.plist`), which you can switch off in its menu.
 
@@ -44,7 +51,7 @@ The numbers are as fresh as the last session of that account.
 
 **Codex** shows up when `~/.codex/sessions` exists: the latest `rate_limits` of the newest session file.
 
-**Terminal**: `>_` runs `claude-as <name>` for `~/.claude-<name>` and `claude` for `~/.claude`. `claude-as` is a shell function you define in `~/.zshrc`, for example:
+**Opening an account** runs `claude-as <name>` for `~/.claude-<name>` and `claude` for `~/.claude`, in an interactive zsh. In Herdr it becomes a new tab in the space of your home folder (made if missing, named Agents), through Herdr.app's core (`~/.local/bin/herdr-core`); if that fails it opens Terminal instead. `claude-as` is a shell function you define in `~/.zshrc`, for example:
 
 ```sh
 claude-as() { local name=$1; shift; CLAUDE_CONFIG_DIR="$HOME/.claude-$name" command claude "$@"; }
@@ -56,6 +63,7 @@ claude-as() { local name=$1; shift; CLAUDE_CONFIG_DIR="$HOME/.claude-$name" comm
 | -------------------- | ------------------------------------------------------------------ |
 | `Sources/Data.swift` | Reading accounts, usage windows, Codex limits, tokens of the day   |
 | `Sources/Views.swift`| The panel in SwiftUI, colours, drawn icons                         |
+| `Sources/Launcher.swift` | Opening an account in Herdr, Terminal, iTerm or Ghostty        |
 | `Sources/App.swift`  | Menu bar item, panel window, Terminal, open at login, demo data    |
 
-`Agents --snapshot out.png --demo` renders the panel with made-up accounts, as in the picture above.
+`Agents --snapshot out.png --demo [--dark]` renders the panel with made-up accounts, as in the pictures above.
