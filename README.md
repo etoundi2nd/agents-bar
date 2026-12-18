@@ -19,6 +19,14 @@ The panel follows the system: light or dark mode, your accent colour, the transl
 
 It starts at login (a LaunchAgent, `~/Library/LaunchAgents/dev.agents-bar.plist`), which you can switch off in its menu.
 
+## Supported providers
+
+- **Claude Code** — supported
+- **Codex** — supported
+- **Gemini** — not currently supported
+
+Gemini accounts and usage data do not have an integration in the current source code.
+
 ## Install
 
 Needs macOS 14 or later and the Xcode command line tools.
